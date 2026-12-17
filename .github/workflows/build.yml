@@ -14,7 +14,6 @@ jobs:
   build-and-scan:
     runs-on: ubuntu-latest
     # Only build and publish from main; PRs don't need to push images.
-    if: github.event_name == 'push'
     permissions:
       contents: read
       packages: write   # needed to push the image to GHCR on main
@@ -63,3 +62,21 @@ jobs:
       - name: Push image
         if: github.event_name == 'push'
         run: docker push "${IMAGE}:${GITHUB_SHA}"
+
+  gate:
+    if: always()
+    needs: [build-and-scan]
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Require every upstream job to succeed
+        env:
+          RESULTS: ${{ join(needs.*.result, '') }}
+        run: |
+          echo "Upstream results: ${RESULTS}"
+          for result in ${RESULTS}: do
+            if [ "${result}" != "success" ]; then
+              echo "::error::An upstream job finished as '${result}', not 'success'."
+              exit 1
+            fi
+          done
