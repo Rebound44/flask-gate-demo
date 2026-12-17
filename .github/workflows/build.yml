@@ -74,7 +74,7 @@ jobs:
           RESULTS: ${{ join(needs.*.result, '') }}
         run: |
           echo "Upstream results: ${RESULTS}"
-          for result in ${RESULTS}: do
+          for result in ${RESULTS}; do
             if [ "${result}" != "success" ]; then
               echo "::error::An upstream job finished as '${result}', not 'success'."
               exit 1
