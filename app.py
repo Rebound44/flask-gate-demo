@@ -11,6 +11,11 @@ ITEMS = {
 }
 
 
+@app.get("/version")
+def version():
+    return jsonify(service="inventory-api", version="1.1.0")
+
+
 @app.get("/health")
 def health():
     return jsonify(status="ok")
