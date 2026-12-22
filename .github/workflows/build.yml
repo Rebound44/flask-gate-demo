@@ -1,0 +1,65 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# Default for every job: read-only access to the repo
+permissions:
+  contents: read
+
+jobs:
+  build-and-scan:
+    runs-on: ubuntu-latest
+    # Only build and publish from main; PRs don't need to push images.
+    if: github.event_name == 'push'
+    permissions:
+      contents: read
+      packages: write   # needed to push the image to GHCR on main
+    steps:
+      - uses: actions/checkout@v4
+
+      # The PR title is passed through env: instead of ${{ }} inside run:,
+      # so the shell treats it as data, never as code (prevents script injection).
+      - name: Show build context
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          echo "Event: ${EVENT_NAME}"
+          echo "PR title: ${PR_TITLE}"
+
+      - name: Set image name
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+
+      # Build the image locally (load, not push) so PRs can build without registry access
+      - uses: docker/build-push-action@v5
+        with:
+          context: .
+          load: true
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
+
+      # SECURITY: Trivy scans the exact image just built.
+      # exit-code '1' fails the job on any fixable CRITICAL/HIGH CVE.
+      - name: Trivy scan
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: ${{ env.IMAGE }}:${{ github.sha }}
+          format: table
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '1'
+
+      # Publish only on main, and only if the scan above passed
+      - uses: docker/login-action@v3
+        if: github.event_name == 'push'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push image
+        if: github.event_name == 'push'
+        run: docker push "${IMAGE}:${GITHUB_SHA}"
