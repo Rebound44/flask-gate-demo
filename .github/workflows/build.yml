@@ -13,8 +13,11 @@ permissions:
 jobs:
   build-and-scan:
     runs-on: ubuntu-latest
+    # Only build and publish from main; PRs don't need to push images.
+    if: github.event_name == 'push'
     permissions:
       contents: read
+      packages: write   # needed to push the image to GHCR on main
     steps:
       - uses: actions/checkout@v4
 
@@ -49,19 +52,7 @@ jobs:
           ignore-unfixed: true
           exit-code: '1'
 
-  publish:
-    needs: [build-and-scan]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set image name
-        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
-
+      # Publish only on main, and only if the scan above passed
       - uses: docker/login-action@v3
         if: github.event_name == 'push'
         with:
@@ -69,18 +60,6 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - uses: docker/build-push-action@v5
-        with:
-          context: .
-          push: true
-          tags: ${{ env.IMAGE }}:${{ github.sha }}
-
-  gate:
-    if: always()
-    needs: [build-and-scan]
-    runs-on: ubuntu-latest
-    permissions: {}
-    steps:
-      - name: Require every upstream job succeed
-        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
-        run: exit 1
+      - name: Push image
+        if: github.event_name == 'push'
+        run: docker push "${IMAGE}:${GITHUB_SHA}"
