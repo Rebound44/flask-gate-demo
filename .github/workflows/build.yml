@@ -13,8 +13,6 @@ permissions:
 jobs:
   build-and-scan:
     runs-on: ubuntu-latest
-    # Only build and publish from main; PRs don't need to push images.
-    if: github.event_name == 'push'
     permissions:
       contents: read
       packages: write   # needed to push the image to GHCR on main
